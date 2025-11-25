@@ -1,0 +1,245 @@
+
+#include <iostream>
+#include <unordered_map>
+#include <map>
+#include <vector>
+#include <fstream>
+#include <ctime>
+#include <sstream>
+#include <iomanip>
+using namespace std;
+
+struct Contact {
+    string name;
+    string number;
+    string timestamp;
+};
+
+class PhoneDirectory {
+    map<string, Contact> contacts;               // name -> Contact (sorted by name)
+    unordered_map<string, string> numberToName;  // number -> name (for quick lookup)
+    int deletedCount = 0;
+
+    string currentTimestamp() {
+        time_t now = time(0);
+        tm* ltm = localtime(&now);
+        stringstream ss;
+        ss << put_time(ltm, "%Y-%m-%d %H:%M:%S");
+        return ss.str();
+    }
+
+public:
+    PhoneDirectory() {
+        loadFromFile();
+    }
+
+    void addContact(string name, string number) {
+        if (contacts.find(name) != contacts.end()) {
+            cout << "⚠️ Contact already exists. Use edit option to modify.\n";
+            return;
+        }
+        Contact c = { name, number, currentTimestamp() };
+        contacts[name] = c;
+        numberToName[number] = name;
+        cout << "\n✅ Contact added:\n";
+        displaySingle(c);
+        saveToFile();
+    }
+
+    void editContact(string name) {
+        if (contacts.find(name) == contacts.end()) {
+            cout << "❌ Contact not found.\n";
+            return;
+        }
+        Contact& c = contacts[name];
+        cout << "\nCurrent Details:\n";
+        displaySingle(c);
+
+        cout << "Enter new name (or press enter to keep same): ";
+        string newName;
+        getline(cin, newName);
+
+        cout << "Enter new number (or press enter to keep same): ";
+        string newNumber;
+        getline(cin, newNumber);
+
+        if (!newName.empty()) {
+            contacts.erase(name);
+            numberToName.erase(c.number);
+            c.name = newName;
+            contacts[newName] = c;
+        }
+        if (!newNumber.empty()) {
+            numberToName.erase(c.number);
+            c.number = newNumber;
+            numberToName[newNumber] = c.name;
+        }
+
+        cout << "✅ Contact updated successfully.\n";
+        saveToFile();
+    }
+
+    void deleteContact(string name) {
+        auto it = contacts.find(name);
+        if (it != contacts.end()) {
+            numberToName.erase(it->second.number);
+            contacts.erase(it);
+            deletedCount++;
+            cout << "🗑️ Contact deleted.\n";
+            saveToFile();
+        } else {
+            cout << "❌ Contact not found.\n";
+        }
+    }
+
+    void searchByName(string prefix) {
+        bool found = false;
+        cout << "\n🔎 Searching for: \"" << prefix << "\"\n";
+        for (auto& [name, c] : contacts) {
+            if (name.size() >= prefix.size() &&
+                equal(prefix.begin(), prefix.end(), name.begin(),
+                      [](char a, char b) { return tolower(a) == tolower(b); })) {
+                displaySingle(c);
+                found = true;
+            }
+        }
+        if (!found) cout << "❌ No contact found.\n";
+    }
+
+    void searchByNumber(string number) {
+        if (numberToName.find(number) != numberToName.end()) {
+            string name = numberToName[number];
+            displaySingle(contacts[name]);
+        } else {
+            cout << "❌ Number not found.\n";
+        }
+    }
+
+    void displayAll() {
+        if (contacts.empty()) {
+            cout << "📭 No contacts available.\n";
+            return;
+        }
+
+        int count = 1;
+        cout << "\n╔════════════════════════════════════════╗\n";
+        cout << "║         📇 ALL SAVED CONTACTS          ║\n";
+        cout << "╚════════════════════════════════════════╝\n";
+        for (auto& [_, c] : contacts) {
+            cout << "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n";
+            cout << " Contact #" << count++ << "\n";
+            displaySingle(c);
+        }
+        cout << "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n";
+    }
+
+    void showStats() {
+        cout << "\n📊 DIRECTORY STATS:\n";
+        cout << "• Total Contacts : " << contacts.size() << "\n";
+        cout << "• Deleted Count  : " << deletedCount << "\n";
+    }
+
+    void displaySingle(const Contact& c) {
+        cout << "👤 Name     : " << c.name << "\n";
+        cout << "📞 Number   : " << c.number << "\n";
+        cout << "🕒 Added On : " << c.timestamp << "\n";
+    }
+
+    void saveToFile() {
+        ofstream fout("contacts.txt");
+        for (auto& [_, c] : contacts) {
+            fout << c.name << "|" << c.number << "|" << c.timestamp << "\n";
+        }
+        fout.close();
+    }
+
+    void loadFromFile() {
+        ifstream fin("contacts.txt");
+        string line;
+        while (getline(fin, line)) {
+            stringstream ss(line);
+            string name, number, timestamp;
+            getline(ss, name, '|');
+            getline(ss, number, '|');
+            getline(ss, timestamp);
+
+            Contact c = { name, number, timestamp };
+            contacts[name] = c;
+            numberToName[number] = name;
+        }
+        fin.close();
+    }
+};
+
+// ──────────────── MAIN MENU ────────────────
+void showMenu() {
+    cout << "\n╔════════════════════════════════╗\n";
+    cout << "║       📱 PHONE DIRECTORY       ║\n";
+    cout << "╠════════════════════════════════╣\n";
+    cout << "║ 1. Add Contact                 ║\n";
+    cout << "║ 2. Edit Contact                ║\n";
+    cout << "║ 3. Delete Contact              ║\n";
+    cout << "║ 4. Search by Name              ║\n";
+    cout << "║ 5. Search by Number            ║\n";
+    cout << "║ 6. Display All Contacts        ║\n";
+    cout << "║ 7. Show Directory Stats        ║\n";
+    cout << "║ 8. Exit                        ║\n";
+    cout << "╚════════════════════════════════╝\n";
+}
+
+int main() {
+    PhoneDirectory pd;
+    int choice;
+    string name, number;
+
+    do {
+        showMenu();
+        cout << "Enter choice: ";
+        cin >> choice;
+        cin.ignore();
+
+        switch (choice) {
+        case 1:
+            cout << "👤 Enter Name   : ";
+            getline(cin, name);
+            cout << "📞 Enter Number : ";
+            getline(cin, number);
+            pd.addContact(name, number);
+            break;
+        case 2:
+            cout << "✏️ Enter Contact Name to Edit: ";
+            getline(cin, name);
+            pd.editContact(name);
+            break;
+        case 3:
+            cout << "🗑️ Enter Contact Name to Delete: ";
+            getline(cin, name);
+            pd.deleteContact(name);
+            break;
+        case 4:
+            cout << "🔍 Enter Name Prefix to Search: ";
+            getline(cin, name);
+            pd.searchByName(name);
+            break;
+        case 5:
+            cout << "🔍 Enter Number to Search: ";
+            getline(cin, number);
+            pd.searchByNumber(number);
+            break;
+        case 6:
+            pd.displayAll();
+            break;
+        case 7:
+            pd.showStats();
+            break;
+        case 8:
+            cout << "👋 Exiting... Goodbye!\n";
+            break;
+        default:
+            cout << "❌ Invalid choice. Try again.\n";
+        }
+
+    } while (choice != 8);
+
+    return 0;
+}this is my project 
